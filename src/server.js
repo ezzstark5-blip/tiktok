@@ -114,6 +114,16 @@ const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '16kb' }));
 
+// Página inicial: só mostra que a API está no ar (o Render não exige interface)
+app.get('/', (_req, res) =>
+  res.json({
+    success: true,
+    name: 'API22',
+    status: 'online',
+    routes: ['GET /health', 'POST /api/login', 'POST /api/register', 'POST /api/redeem'],
+  })
+);
+
 app.get('/health', async (_req, res) => {
   await query('SELECT 1');
   res.json({ success: true, status: 'ok', database: 'ok', time: now() });
