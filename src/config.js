@@ -13,7 +13,8 @@ export const config = {
   // API
   // Hospedado (Render etc., sem .env): escuta em 0.0.0.0 para aceitar conexões de fora.
   // No PC (com .env): só localhost.
-  host: env.HOST || (env.RENDER || !hasEnvFile ? '0.0.0.0' : '127.0.0.1'),
+  // No Render o HOST é ignorado: tem que ser 0.0.0.0, senão o Render não acha a porta.
+  host: env.RENDER ? '0.0.0.0' : env.HOST || (hasEnvFile ? '127.0.0.1' : '0.0.0.0'),
   port: Number(env.PORT || 3000),
   adminToken: env.ADMIN_TOKEN || '',
   keyPrefix: (env.KEY_PREFIX || 'KEY').toUpperCase(),
