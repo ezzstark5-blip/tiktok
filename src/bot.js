@@ -251,16 +251,20 @@ function isAllowed(i) {
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
 client.once('clientReady', async () => {
-  const body = commands.map((c) => c.data.toJSON());
-  if (config.guildId) {
-    const guild = await client.guilds.fetch(config.guildId);
-    await guild.commands.set(body);
-    console.log(`Comandos registrados no servidor ${guild.name}`);
-  } else {
-    await client.application.commands.set(body);
-    console.log('Comandos globais registrados (podem demorar até 1h para aparecer)');
+  console.log(`Bot online como ${client.user.tag} (API: ${config.apiUrl})`);
+  try {
+    const body = commands.map((c) => c.data.toJSON());
+    if (config.guildId) {
+      const guild = await client.guilds.fetch(config.guildId);
+      await guild.commands.set(body);
+      console.log(`Comandos registrados no servidor ${guild.name}`);
+    } else {
+      await client.application.commands.set(body);
+      console.log('Comandos globais registrados (podem demorar até 1h para aparecer)');
+    }
+  } catch (e) {
+    console.error('Não consegui registrar os comandos (confira DISCORD_GUILD_ID e se o bot está no servidor):', e.message);
   }
-  console.log(`Bot online como ${client.user.tag}`);
 });
 
 client.on('interactionCreate', async (i) => {
@@ -273,7 +277,11 @@ client.on('interactionCreate', async (i) => {
   }
 
   // Todas as respostas são privadas (só quem usou o comando vê)
-  await i.deferReply({ flags: MessageFlags.Ephemeral });
+  try {
+    await i.deferReply({ flags: MessageFlags.Ephemeral });
+  } catch {
+    return; // interação expirou ou já foi respondida (ex.: outro bot ligado com o mesmo token)
+  }
   try {
     await cmd.run(i);
   } catch (err) {
@@ -281,4 +289,6 @@ client.on('interactionCreate', async (i) => {
   }
 });
 
-client.login(config.discordToken);
+// Erros do bot só aparecem no log: não derrubam a API quando rodam juntos
+client.on('error', (e) => console.error('Erro no bot:', e.message));
+client.login(config.discordToken).catch((e) => console.error('Não consegui logar o bot no Discord:', e.message));
