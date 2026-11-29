@@ -307,5 +307,6 @@ try {
 }
 
 app.listen(config.port, config.host, () => {
-  console.log(`API rodando em http://${config.host}:${config.port}`);
+  const pub = process.env.RENDER_EXTERNAL_URL;
+  console.log(`API escutando em ${config.host}:${config.port}${pub ? ` — pública em ${pub}` : ''}`);
 });
