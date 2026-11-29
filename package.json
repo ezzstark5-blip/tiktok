@@ -1,0 +1,22 @@
+{
+  "name": "api22",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "API de licenças (usuários, senhas e keys) + bot do Discord para gerenciar",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "setup": "node src/setup.js",
+    "start": "node --no-warnings=ExperimentalWarning src/server.js",
+    "bot": "node src/bot.js",
+    "db": "node src/migrate.js",
+    "tudo": "node --no-warnings=ExperimentalWarning src/all.js"
+  },
+  "dependencies": {
+    "discord.js": "^14.22.0",
+    "express": "^5.1.0",
+    "mysql2": "^3.24.6"
+  }
+}
