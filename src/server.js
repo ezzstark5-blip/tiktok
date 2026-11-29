@@ -126,7 +126,7 @@ app.get('/', (_req, res) =>
 
 app.get('/health', async (_req, res) => {
   await query('SELECT 1');
-  res.json({ success: true, status: 'ok', database: 'ok', time: now() });
+  res.json({ success: true, status: 'ok', database: 'ok', bot: globalThis.botStatus ?? 'não usado', time: now() });
 });
 
 // ===== Rotas públicas (usadas pelo seu programa/cliente) =====
