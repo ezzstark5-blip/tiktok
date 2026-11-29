@@ -292,6 +292,43 @@ client.on('interactionCreate', async (i) => {
 
 // Erros do bot só aparecem no log: não derrubam a API quando rodam juntos
 client.on('error', (e) => console.error('Erro no bot:', e.message));
+client.on('shardDisconnect', (ev) => console.warn(`Bot desconectado do Discord (código ${ev.code})`));
+client.rest.on('rateLimited', (info) =>
+  console.warn(`Discord limitou as requisições: ${info.method} ${info.route}, espera ${info.timeToReset}ms`)
+);
+
+// Testa se o Discord aceita conexões deste servidor antes de logar.
+// Em hospedagens grátis (IP compartilhado) o Discord às vezes bloqueia o IP com 429 e o login trava sem erro.
+async function checkDiscord() {
+  try {
+    const r = await fetch('https://discord.com/api/v10/gateway/bot', {
+      headers: { authorization: `Bot ${config.discordToken}` },
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (r.ok) return console.log('Discord acessível, logando o bot...');
+    const body = (await r.text()).slice(0, 200);
+    const msg =
+      r.status === 401
+        ? 'token do Discord inválido (DISCORD_TOKEN)'
+        : r.status === 429
+          ? `Discord bloqueou temporariamente o IP deste servidor (429). retry-after=${r.headers.get('retry-after')}s`
+          : `Discord respondeu HTTP ${r.status}`;
+    globalThis.botStatus = `erro: ${msg}`;
+    console.error(`[bot] ${msg} — ${body}`);
+  } catch (e) {
+    globalThis.botStatus = `erro: não consegui acessar o Discord (${e.message})`;
+    console.error('[bot] Não consegui acessar o Discord:', e.message);
+  }
+}
+
+await checkDiscord();
+
+// Se não ficar pronto em 90s, deixa isso visível no /health
+setTimeout(() => {
+  if (!client.isReady() && globalThis.botStatus === 'conectando')
+    globalThis.botStatus = 'travado conectando no Discord (veja o log do Render)';
+}, 90_000).unref();
+
 client.login(config.discordToken).catch((e) => {
   globalThis.botStatus = `erro ao logar: ${e.message}`;
   console.error('Não consegui logar o bot no Discord:', e.message);
