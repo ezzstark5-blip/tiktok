@@ -1,79 +1,42 @@
-import mysql from 'mysql2/promise';
-import { readFileSync, existsSync } from 'node:fs';
-import { config } from './config.js';
+import { join } from 'node:path';
+import { existsSync } from 'node:fs';
 
-const { host, port, user, password, database, caCert } = config.db;
-if (!host || !user || !password) {
-  console.error('Dados do banco ausentes no .env (DB_HOST, DB_USER, DB_PASSWORD...).');
-  process.exit(1);
-}
+export const ROOT = join(import.meta.dirname, '..');
 
-// A Aiven exige SSL. Com o ca.pem dela, o certificado do servidor é verificado.
-let ssl;
-if (existsSync(caCert)) {
-  ssl = { ca: readFileSync(caCert, 'utf8'), rejectUnauthorized: true };
-} else {
-  console.warn(
-    `[aviso] ${caCert} não encontrado: conectando com SSL sem verificar o certificado.\n` +
-      '        Na Aiven, clique em "CA certificate > Show/Download" e salve como ca.pem na pasta do projeto.'
-  );
-  ssl = { rejectUnauthorized: false };
-}
+const envFile = join(ROOT, '.env');
+const hasEnvFile = existsSync(envFile);
+if (hasEnvFile) process.loadEnvFile(envFile);
 
-export const pool = mysql.createPool({
-  host,
-  port,
-  user,
-  password,
-  database,
-  ssl,
-  connectionLimit: 10,
-  waitForConnections: true,
-  enableKeepAlive: true,
-});
+const env = process.env;
 
-/** Retorna as linhas de um SELECT, ou o resultado (affectedRows, insertId) de INSERT/UPDATE/DELETE. */
-export const query = async (sql, params = []) => (await pool.query(sql, params))[0];
-export const one = async (sql, params = []) => (await query(sql, params))[0];
+export const config = {
+  // API
+  // Hospedado (Render etc., sem .env): escuta em 0.0.0.0 para aceitar conexões de fora.
+  // No PC (com .env): só localhost.
+  host: env.HOST || (env.RENDER || !hasEnvFile ? '0.0.0.0' : '127.0.0.1'),
+  port: Number(env.PORT || 3000),
+  adminToken: env.ADMIN_TOKEN || '',
+  keyPrefix: (env.KEY_PREFIX || 'KEY').toUpperCase(),
+  db: {
+    host: env.DB_HOST || '',
+    port: Number(env.DB_PORT || 3306),
+    user: env.DB_USER || '',
+    password: env.DB_PASSWORD || '',
+    database: env.DB_NAME || 'defaultdb',
+    caCert: join(ROOT, env.DB_CA_CERT || 'ca.pem'),
+  },
 
-/** Executa várias queries numa transação (tudo ou nada). fn recebe (sql, params) => linhas/resultado. */
-export async function tx(fn) {
-  const conn = await pool.getConnection();
-  try {
-    await conn.beginTransaction();
-    const result = await fn(async (sql, params = []) => (await conn.query(sql, params))[0]);
-    await conn.commit();
-    return result;
-  } catch (err) {
-    await conn.rollback().catch(() => {});
-    throw err;
-  } finally {
-    conn.release();
+  // Bot
+  apiUrl: (env.API_URL || `http://127.0.0.1:${env.PORT || 3000}`).replace(/\/+$/, ''),
+  discordToken: env.DISCORD_TOKEN || '',
+  guildId: env.DISCORD_GUILD_ID || '',
+  adminRoleId: env.ADMIN_ROLE_ID || '',
+  adminUserIds: (env.ADMIN_USER_IDS || '').split(',').map((s) => s.trim()).filter(Boolean),
+};
+
+export function requireAdminToken() {
+  if (config.adminToken.length < 24) {
+    console.error('ADMIN_TOKEN ausente ou curto demais no .env (mínimo 24 caracteres). Rode: npm run setup');
+    process.exit(1);
   }
-}
-
-export async function initDb() {
-  // utf8mb4_0900_ai_ci: comparação sem diferenciar maiúsculas/minúsculas (JOAO = joao)
-  await query(`
-    CREATE TABLE IF NOT EXISTS users (
-      id            INT          NOT NULL AUTO_INCREMENT PRIMARY KEY,
-      username      VARCHAR(32)  NOT NULL UNIQUE,
-      password_hash VARCHAR(200) NOT NULL,
-      hwid          VARCHAR(256) NULL,
-      expires_at    BIGINT       NULL COMMENT 'NULL = vitalicio',
-      banned        TINYINT(1)   NOT NULL DEFAULT 0,
-      created_at    BIGINT       NOT NULL,
-      created_by    VARCHAR(100) NULL,
-      last_login    BIGINT       NULL
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`);
-
-  await query(`
-    CREATE TABLE IF NOT EXISTS license_keys (
-      \`key\`     VARCHAR(64)  NOT NULL PRIMARY KEY,
-      days       INT          NOT NULL COMMENT '0 = vitalicio',
-      used_by    VARCHAR(32)  NULL,
-      used_at    BIGINT       NULL,
-      created_at BIGINT       NOT NULL,
-      created_by VARCHAR(100) NULL
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`);
 }
